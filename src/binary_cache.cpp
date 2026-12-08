@@ -73,10 +73,11 @@ static boost::filesystem::path ComputeUserCachePath()
     else
     {
         const std::string cache_dir = MIOPEN_CACHE_DIR;
+        // [local patch] MIOPEN_VERSION_TWEAK is empty in this build, and
+        // MIOPEN_STRINGIZE() of nothing is a syntax error under MSVC.
         const std::string version   = std::to_string(MIOPEN_VERSION_MAJOR)       //
                                     + "." + std::to_string(MIOPEN_VERSION_MINOR) //
-                                    + "." + std::to_string(MIOPEN_VERSION_PATCH) //
-                                    + "." + MIOPEN_STRINGIZE(MIOPEN_VERSION_TWEAK);
+                                    + "." + std::to_string(MIOPEN_VERSION_PATCH);
         p = miopen::ExpandUser(cache_dir) / version;
 #if !MIOPEN_BUILD_DEV
         /// \ref nfs-detection

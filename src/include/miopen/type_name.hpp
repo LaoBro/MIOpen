@@ -28,6 +28,7 @@
 #define GUARD_TYPE_NAME_HPP
 
 #include <string>
+#include <typeinfo>
 
 namespace miopen {
 
@@ -36,7 +37,18 @@ const std::string& get_type_name()
 {
     static const std::string ret =
 #ifdef _MSC_VER
-        typeid(MIOpen_Private_TypeName_).name().substr(7);
+        // MSVC spells typenames without the "class "/"struct " noise for
+        // builtins ("int", "unsigned int"), but keeps it for user types
+        // ("struct Foo"). Strip a known prefix only when there is one.
+        [](std::string name) {
+            for(const char* prefix : {"struct ", "class ", "enum ", "union "})
+            {
+                const std::size_t n = std::char_traits<char>::length(prefix);
+                if(name.size() > n && name.compare(0, n, prefix) == 0)
+                    return name.substr(n);
+            }
+            return name;
+        }(typeid(MIOpen_Private_TypeName_).name());
 #else
         [](std::string name) {
             const char parameter_name[] = "MIOpen_Private_TypeName_ =";
