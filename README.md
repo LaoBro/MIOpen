@@ -7,8 +7,10 @@
 >
 > Read [WINDOWS-PORT.md](WINDOWS-PORT.md) for what changed and how it was
 > verified, [windows/README.md](windows/README.md) to build it, and
-> [windows/SMOKE.md](windows/SMOKE.md) for the payload. Everything below this
-> box is upstream AMD's own MIOpen README.
+> [windows/SMOKE.md](windows/SMOKE.md) for the payload. A prebuilt payload for
+> gfx906 (60 and 64 CU kernel databases included) hangs off the
+> [`rocm5.7.1-gfx906-v1`](../../releases/tag/rocm5.7.1-gfx906-v1) release.
+> Everything below this box is upstream AMD's own MIOpen README.
 # MIOpen
 
 AMD's library for high performance machine learning primitives. 

@@ -253,10 +253,24 @@ minutes, 4848 checks — and leave the network-shape sweeps for an overnight run
 
 ## Publishing
 
-This is a standalone repository, not a fork with shared ancestry: the baseline
-commit is the 5.7.1 tarball, and there is deliberately no upstream remote. The
-branch `windows/msvc-gfx906-rocm5.7.1` is the only one; it is **not** meant to be
-merged upstream, only kept as a self-maintained port.
+This repository is a GitHub fork of `ROCm/MIOpen`, but with **no shared
+ancestry**: the baseline commit is the 5.7.1 tarball, so nothing here can be
+merged back or fast-forwarded. Upstream is not configured as a remote; the fork
+exists to hold one branch, `windows/msvc-gfx906-rocm5.7.1`, that is maintained by
+its author only.
+
+### Releases
+
+| tag | asset | contents |
+| --- | --- | --- |
+| `rocm5.7.1-gfx906-v1` | `miopen-windows-gfx906-rocm5.7.1.tar.gz` | `bin\MIOpen.dll` (369,245,696 B, 199 exports, sha256 `f7c5ae71…`), `lib\MIOpen.lib`, `include\miopen\*`, `lib\cmake\miopen\*`, `share\miopen\db\` with **gfx906 (5 files: the 60-CU `.db` plus 60/64-CU `HIP`/`OpenCL` fdb)**, `LICENSE.txt`, `SMOKE.md`, `VERSION.txt` |
+
+The payload deliberately excludes `amdhip64.dll`, `hiprtc0507.dll`,
+`amd_comgr.dll`, `rocblas.dll`, the VC++ runtime and the untrimmed 682 MB
+database — the list, and the reasoning, is in `windows\SMOKE.md`. Unpack and run
+`python windows\smoke.py --root <unpacked> --hip-dll <path>\amdhip64.dll` to
+check it against your GPU before wiring it into anything.
+
 
 ```powershell
 git gc --aggressive --prune=now      # 6200 loose objects -> one pack
