@@ -2,6 +2,10 @@
 build/
 build-*/
 
+# local build/verification scaffolding (see windows\README.md)
+deps/
+logs/
+
 # kernel databases and find-db results are generated into the source tree by the
 # db update step (see src/kernels/CMakeLists.txt); they are shipped through the
 # install tree, not through git
