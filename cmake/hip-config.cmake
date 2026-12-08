@@ -84,13 +84,27 @@ set(GPU_TARGETS "${AMDGPU_TARGETS}" CACHE STRING "GPU targets to compile for")
 
 include( "${CMAKE_CURRENT_LIST_DIR}/hip-targets.cmake" )
 
-set_property(TARGET hip::device APPEND PROPERTY 
-  INTERFACE_COMPILE_OPTIONS -x hip --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib
-)
+# Host sources are compiled by MSVC cl.exe in the MSVC build; clang-only
+# offload flags (-x hip / --hip-device-lib-path / --cuda-gpu-arch) must not
+# leak into cl command lines, and --hip-link must not reach link.exe.
+if(NOT MSVC)
+  set_property(TARGET hip::device APPEND PROPERTY 
+    INTERFACE_COMPILE_OPTIONS -x hip --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib
+  )
 
-set_property(TARGET hip::device APPEND PROPERTY 
-  INTERFACE_LINK_LIBRARIES --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib --hip-link
-)
+  set_property(TARGET hip::device APPEND PROPERTY 
+    INTERFACE_LINK_LIBRARIES --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib --hip-link
+  )
+
+  foreach(GPU_TARGET ${GPU_TARGETS})
+      set_property(TARGET hip::device APPEND PROPERTY 
+        INTERFACE_COMPILE_OPTIONS "--cuda-gpu-arch=${GPU_TARGET}"
+      )
+      set_property(TARGET hip::device APPEND PROPERTY 
+        INTERFACE_LINK_LIBRARIES "--cuda-gpu-arch=${GPU_TARGET}"
+      )
+  endforeach()
+endif()
 
 set_property(TARGET hip::device APPEND PROPERTY 
   INTERFACE_INCLUDE_DIRECTORIES "${HIP_CLANG_INCLUDE_PATH}"
@@ -99,15 +113,6 @@ set_property(TARGET hip::device APPEND PROPERTY
 set_property(TARGET hip::device APPEND PROPERTY 
   INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${HIP_CLANG_INCLUDE_PATH}"
 )
-
-foreach(GPU_TARGET ${GPU_TARGETS})
-    set_property(TARGET hip::device APPEND PROPERTY 
-      INTERFACE_COMPILE_OPTIONS "--cuda-gpu-arch=${GPU_TARGET}"
-    )
-    set_property(TARGET hip::device APPEND PROPERTY 
-      INTERFACE_LINK_LIBRARIES "--cuda-gpu-arch=${GPU_TARGET}"
-    )
-endforeach()
 
 set( hip_LIBRARIES hip::host hip::device)
 set( hip_LIBRARY ${hip_LIBRARIES})

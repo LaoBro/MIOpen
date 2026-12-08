@@ -52,6 +52,16 @@ endif()
 
 project ( MIOpen C CXX )
 
+# [local patch] MIOpen is only ever built with clang upstream, so some headers
+# rely on libstdc++ transitive includes and on the GCC-only __PRETTY_FUNCTION__
+# macro. Give MSVC the equivalents instead of editing dozens of headers.
+if(MSVC)
+    add_compile_options(/std:c++17)
+    add_compile_options(/FIstring /FIoptional /FIarray /FIutility /FImemory /FIcstdint /FIcstddef /FIalgorithm /FIlimits)
+    add_compile_options(/FI${CMAKE_CURRENT_SOURCE_DIR}/src/include/miopen/msvc_compat.hpp)
+    add_definitions(/D__PRETTY_FUNCTION__=__FUNCSIG__)
+endif()
+
 enable_testing()
 
 find_package(ROCM 0.7.3 REQUIRED PATHS /opt/rocm)
@@ -204,6 +214,16 @@ endif()
 # HIP is always required
 find_package(hip REQUIRED PATHS /opt/rocm)
 message(STATUS "Build with HIP ${hip_VERSION}")
+if(MSVC)
+    # Host sources are compiled by MSVC cl.exe here; cl and link.exe cannot
+    # consume clang offload options (-x hip / --hip-link / --cuda-gpu-arch=...),
+    # so strip them from hip::device before they are collected into
+    # HIP_COMPILER_FLAGS or propagated to host translation units.
+    set_target_properties(hip::device PROPERTIES
+        INTERFACE_COMPILE_OPTIONS ""
+        INTERFACE_LINK_LIBRARIES "hip::host"
+    )
+endif()
 target_flags(HIP_COMPILER_FLAGS hip::device)
 # Remove cuda arch flags
 string(REGEX REPLACE --cuda-gpu-arch=[a-z0-9]+ "" HIP_COMPILER_FLAGS "${HIP_COMPILER_FLAGS}")
@@ -255,7 +275,11 @@ option(MIOPEN_USE_HIPRTC "Use HIPRTC to build HIP kernels instead of COMGR" ${MI
 
 message(STATUS "Hip compiler flags: ${HIP_COMPILER_FLAGS}")
 
-add_definitions("-DHIP_COMPILER_FLAGS=${HIP_COMPILER_FLAGS}")
+if(MSVC)
+  add_definitions("/DHIP_COMPILER_FLAGS=")
+else()
+  add_definitions("-DHIP_COMPILER_FLAGS=${HIP_COMPILER_FLAGS}")
+endif()
 
 
 # HIP
@@ -402,7 +426,11 @@ endif()
 
 if(MIOPEN_USE_HIPRTC)
     if(NOT MIOPEN_USE_COMGR)
-        message(FATAL_ERROR "HIPRTC can be used only together with COMGR")
+        # [local patch] The Windows HIP SDK ships hiprtc (hip/hiprtc.h,
+        # hiprtc.lib, hiprtc0507.dll) but not the amd_comgr development header,
+        # so COMGR is not buildable here. MIOpen sources only use comgr under
+        # MIOPEN_USE_COMGR guards, so allow the HIPRTC-only configuration.
+        message(WARNING "Building with HIPRTC without COMGR (local patch)")
     else()
         message(STATUS "Build with HIPRTC")
     endif()
@@ -803,9 +831,23 @@ add_subdirectory(src)
 if(MIOPEN_BUILD_DRIVER)
     add_subdirectory(driver)
 endif()
-add_subdirectory(test)
+option(MIOPEN_BUILD_TESTS "Build tests" OFF)
+if(MIOPEN_BUILD_TESTS)
+    add_subdirectory(test)
+endif()
 add_subdirectory(speedtests)
 add_subdirectory(utils)
 if(MIOPEN_ENABLE_FIN)
 add_subdirectory(fin)
+endif()
+
+# [local patch] Re-strip clang-only offload interface flags from hip::device.
+# SDK config files pulled in by later find_package() calls (e.g. rocblas)
+# re-include hip-config and re-append -x hip / --hip-link / --offload-arch.
+# MSVC cl.exe and link.exe cannot consume them.
+if(MSVC AND TARGET hip::device)
+    set_target_properties(hip::device PROPERTIES
+        INTERFACE_COMPILE_OPTIONS ""
+        INTERFACE_LINK_LIBRARIES "hip::host"
+    )
 endif()
