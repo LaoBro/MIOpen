@@ -268,7 +268,7 @@ its author only.
 The payload deliberately excludes `amdhip64.dll`, `hiprtc0507.dll`,
 `amd_comgr.dll`, `rocblas.dll`, the VC++ runtime and the untrimmed 682 MB
 database — the list, and the reasoning, is in `windows\SMOKE.md`. Unpack and run
-`python windows\smoke.py --root <unpacked> --hip-dll <path>\amdhip64.dll` to
+`python windows\smoke.py --prefix <unpacked> --hip-dll <path>\amdhip64.dll` to
 check it against your GPU before wiring it into anything.
 
 
