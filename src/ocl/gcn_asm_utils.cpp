@@ -90,7 +90,11 @@ std::string GetGcnAssemblerPath()
 
 bool ValidateGcnAssemblerImpl()
 {
-#ifdef __linux__
+// [local patch] Upstream gates assembler validation on __linux__, which makes
+// every asm solver unavailable on Windows even when clang.exe (ROCm 5.7) is
+// perfectly able to assemble gfx906 code objects. Allow the same check on
+// Windows; the env var MIOPEN_EXPERIMENTAL_GCN_ASM_PATH selects the toolchain.
+#if defined(__linux__) || defined(_WIN32)
     const auto path = GetGcnAssemblerPath();
     if(path.empty())
     {
@@ -144,6 +148,11 @@ bool ValidateGcnAssembler()
 
 static std::string CleanupPath(const char* p)
 {
+#if defined(_WIN32)
+    // [local patch] This sanitizer rewrites '\' to '_', which turns a valid
+    // Windows path into garbage. Keep the path verbatim on Windows.
+    return std::string(p);
+#else
     std::string path(p);
     static const char bad[] = "!#$*;<>?@\\^`{|}";
     for(char* c = &path[0]; c < (&path[0] + path.length()); ++c)
@@ -163,6 +172,7 @@ static std::string CleanupPath(const char* p)
         }
     }
     return path;
+#endif
 }
 
 /*
