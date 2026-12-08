@@ -7,7 +7,23 @@ repository). They are re-exported with
 git format-patch -o ..\patches 5f7f367..24eef43
 ```
 
-and applying them to a clean checkout of the tarball reproduces the port exactly:
+Before anything else: Git for Windows ships `core.autocrlf=true` in its system
+config, and that rewrites line endings on checkout — including these patch files,
+whose diff context is LF. They then fail with `patch does not apply`. Clone
+without a checkout and switch it off first:
+
+```powershell
+git clone --no-checkout https://github.com/LaoBro/MIOpen.git miopen
+cd miopen
+git config core.autocrlf false
+git checkout          # tree now matches the blobs byte for byte
+```
+
+`git clone -c core.autocrlf=false` does **not** work: the setting is written after
+the first checkout has already converted the files.
+
+With that in place, applying the series to a clean checkout of the tarball
+reproduces the port exactly:
 
 ```powershell
 git checkout 5f7f367
@@ -16,7 +32,9 @@ git rev-parse HEAD^{tree}             # f28f0853165efdc2d0749d770530d546ba920d51
 ```
 
 That tree hash equals the port tip's tree, so the series is lossless — nothing
-exists only in the working tree of this branch.
+exists only in the working tree of this branch. Verified end to end from a fresh
+clone of this repository (15 commits, LF tree, `git am` exit 0, tree
+`f28f0853`).
 
 | patch | what it fixes |
 | --- | --- |
