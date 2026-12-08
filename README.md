@@ -1,3 +1,15 @@
+> **Windows / MSVC port — gfx906 (Radeon Pro VII), ROCm 5.7.1 runtime.**
+> This branch, `windows/msvc-gfx906-rocm5.7.1`, is MIOpen 2.20.0 (source tag
+> `rocm-5.7.1`) built for Windows with MSVC 14.44: nine patches against the
+> verbatim tarball, a reproducible `configure / build / install`, the upstream
+> CTest suite wired up (9 of 10 pass; the tenth is disabled by upstream), and a
+> redistributable payload with a smoke-test harness.
+>
+> Read [WINDOWS-PORT.md](WINDOWS-PORT.md) for what changed and how it was
+> verified, [windows/README.md](windows/README.md) to build it,
+> [windows/SMOKE.md](windows/SMOKE.md) for the payload, and
+> [patches/](patches/) if you only want the patch series. Everything below this
+> box is upstream AMD's own MIOpen README.
 # MIOpen
 
 AMD's library for high performance machine learning primitives. 

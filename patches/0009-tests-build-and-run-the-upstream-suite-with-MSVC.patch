@@ -1,0 +1,138 @@
+From 24eef437d80f2537bc0d6f1c9ad6ec251f50a4cc Mon Sep 17 00:00:00 2001
+From: LaoBro <958261649@qq.com>
+Date: Tue, 8 Dec 2026 23:19:50 +0800
+Subject: [PATCH 9/9] tests: build and run the upstream suite with MSVC
+
+MIOPEN_BUILD_TESTS=ON did not get past configure, and the parts that compiled did
+not link. Four causes, all Windows-only:
+
+- test/gtest/CMakeLists.txt does include(GoogleTest), which resolves
+  case-insensitively to the repo's own cmake/googletest.cmake, so the built-in
+  module never loads and gtest_discover_tests is undefined. Name the module by
+  absolute path.
+- test/args.hpp and 108 other test files use the alternative tokens and/or/not;
+  MSVC only defines them through iso646.h. Force-include it.
+- The conv tests exceed 65535 sections in one object file, so they need /bigobj.
+- ctest wrapped every test in a .cmd for wine; cmd.exe mangles the forward-slash
+  path with "The syntax of the command is incorrect". Only use the wrapper when
+  cross-compiling, and run the executable directly on native Windows.
+
+Plus two source-level fixes: scalar_gen_random_integer used unsigned long for
+bounds that hold a std::size_t (C2397 under MSVC), and test_drive now catches
+std::exception and prints what() - MSVC's terminate handler prints nothing, so
+every failure looked like a bare 0xE06D7363 exit.
+
+Note the tests cannot link against MIOpen.dll: they use internal C++ symbols the
+DLL does not export, so the suite is built with -DBUILD_SHARED_LIBS=OFF.
+---
+ test/CMakeLists.txt       | 12 +++++++++++-
+ test/conv_common.hpp      |  4 ++--
+ test/driver.hpp           | 21 ++++++++++++++++++---
+ test/gtest/CMakeLists.txt |  5 ++++-
+ 4 files changed, 35 insertions(+), 7 deletions(-)
+
+diff --git a/test/CMakeLists.txt b/test/CMakeLists.txt
+index 87a2fbe..1aed1d4 100644
+--- a/test/CMakeLists.txt
++++ b/test/CMakeLists.txt
+@@ -301,7 +301,7 @@ function(add_test_command NAME EXE)
+     )
+         add_test(NAME ${NAME} COMMAND echo skipped)
+         set_tests_properties(${NAME} PROPERTIES DISABLED On)
+-    elseif(WIN32)
++    elseif(WIN32 AND CMAKE_CROSSCOMPILING)
+         set(WINPATH)
+         foreach(PATH ${CMAKE_FIND_ROOT_PATH})
+             list(APPEND WINPATH ${PATH}/bin)
+@@ -310,6 +310,11 @@ function(add_test_command NAME EXE)
+             CONTENT "set PATH=${WINPATH};%PATH%
+                     %1 ${ARGN}")
+         add_test(NAME ${NAME} COMMAND ${WINE_CMD} cmd /c "${CMAKE_CURRENT_BINARY_DIR}/test_${NAME}.cmd" $<TARGET_FILE:${EXE}>)
++    elseif(WIN32)
++        # The .cmd wrapper above exists for wine. On native Windows cmd.exe gets
++        # a path with forward slashes and answers "The syntax of the command is
++        # incorrect", so run the executable directly.
++        add_test(NAME ${NAME} COMMAND ${EXE} ${ARGN})
+     else()
+         if(MIOPEN_TEST_GDB)
+             file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/test_${NAME}.cmake"
+@@ -340,6 +345,11 @@ function(add_test_executable TEST_NAME)
+     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+         set_target_properties(${TEST_NAME} PROPERTIES COMPILE_FLAGS -pthread LINK_FLAGS -pthread)
+     endif()
++    # The conv tests expand enough template instantiations to exceed the default
++    # number of sections in one object file.
++    if(MSVC)
++        target_compile_options(${TEST_NAME} PRIVATE /bigobj /FIiso646.h)
++    endif()
+ 
+     set(TEST_COMMAND ${TEST_NAME} ${MIOPEN_TEST_FLOAT_ARG})
+     if(MIOPEN_TEST_ALL)
+diff --git a/test/conv_common.hpp b/test/conv_common.hpp
+index 0a90673..38895c6 100644
+--- a/test/conv_common.hpp
++++ b/test/conv_common.hpp
+@@ -214,8 +214,8 @@ struct scalar_gen_random_float
+ 
+ struct scalar_gen_random_integer
+ {
+-    unsigned long min_val = 1;
+-    unsigned long max_val = 16;
++    std::size_t min_val = 1;
++    std::size_t max_val = 16;
+ 
+     double operator()() const
+     {
+diff --git a/test/driver.hpp b/test/driver.hpp
+index ba0040a..8adc358 100644
+--- a/test/driver.hpp
++++ b/test/driver.hpp
+@@ -1325,12 +1325,27 @@ void test_drive_impl(std::string program_name, std::vector<std::string> as)
+                   << std::endl;
+     }
+     called = true;
++    try
++    {
+ #if(MIOPEN_TEST_DRIVER_MODE == 2)
+-    std::cout << "MIOPEN_TEST_DRIVER_MODE 2." << std::endl;
+-    test_drive_impl_2<Driver>(program_name, as);
++        std::cout << "MIOPEN_TEST_DRIVER_MODE 2." << std::endl;
++        test_drive_impl_2<Driver>(program_name, as);
+ #else
+-    test_drive_impl_1<Driver>(program_name, as);
++        test_drive_impl_1<Driver>(program_name, as);
+ #endif
++    }
++    catch(const std::exception& e)
++    {
++        // MSVC's default terminate handler prints nothing, so a failing test
++        // binary would otherwise just exit with 0xE06D7363 and no message.
++        std::cerr << "FATAL: unhandled exception: " << e.what() << std::endl;
++        std::exit(EXIT_FAILURE);
++    }
++    catch(...)
++    {
++        std::cerr << "FATAL: unhandled non-standard exception" << std::endl;
++        std::exit(EXIT_FAILURE);
++    }
+ }
+ 
+ template <class Driver>
+diff --git a/test/gtest/CMakeLists.txt b/test/gtest/CMakeLists.txt
+index 627dd56..e45b80b 100644
+--- a/test/gtest/CMakeLists.txt
++++ b/test/gtest/CMakeLists.txt
+@@ -1,6 +1,9 @@
+ include(googletest) #include googletest.cmake
+ enable_testing()
+-include(GoogleTest)
++# Windows resolves module names case-insensitively, so plain `include(GoogleTest)`
++# picks up cmake/googletest.cmake above instead of CMake's built-in module and
++# gtest_discover_tests ends up undefined. Name the built-in one by absolute path.
++include("${CMAKE_ROOT}/Modules/GoogleTest.cmake")
+ 
+ #add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -C ${CMAKE_CFG_INTDIR})
+ #add_custom_target(tests)
+-- 
+2.56.1.windows.1
+

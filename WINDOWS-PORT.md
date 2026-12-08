@@ -28,7 +28,7 @@ authored build inputs, and what the build deliberately skips.
 | base | the `rocm-5.7.1` tag — deliberately **not** upstream `develop`/latest |
 | upstream | `rocm-5.7.1` tag, MIOpen 2.20.0 |
 | baseline commit | `5f7f367` — verbatim tarball content, 6001 files |
-| port commits | 9 (`5f7f367..24eef43`), mirrored in `patches\` when exported |
+| port commits | 9 (`5f7f367..24eef43`), also committed verbatim under `patches\` |
 | scaffolding commits | on top of `24eef43`: `windows\` scripts + `SMOKE.md` + this file + `.gitignore` |
 | touched | 11 modified files + 1 new header + 1 new `.gitignore` |
 | toolchain validated | clang 17 (ROCm 5.7) for device code, MSVC 19.44 host, CMake/Ninja |

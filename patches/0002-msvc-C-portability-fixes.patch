@@ -1,0 +1,147 @@
+From 3cf7678c822cd69d346ed6546000eb28e0892c7e Mon Sep 17 00:00:00 2001
+From: LaoBro <958261649@qq.com>
+Date: Tue, 8 Dec 2026 20:01:15 +0800
+Subject: [PATCH 2/9] msvc: C++ portability fixes
+
+These are all failures that only appear with MSVC as the host compiler:
+
+* new src/include/miopen/msvc_compat.hpp: provide `uint` and swallow
+  __attribute__((...)) (used by upstream headers through the forced includes);
+* type_name.hpp: include <typeinfo> explicitly and copy typeid().name() into a
+  std::string before substr() -- MSVC hands back a raw char* there;
+* solution.hpp: SerializationMetadata fields are `unsigned long`, which is 32-bit
+  on LLP64; use std::uint64_t so the serialized layout matches the 64-bit values
+  written by Current();
+* binary_cache.cpp: MIOPEN_VERSION_TWEAK may be empty, and
+  MIOPEN_STRINGIZE(<nothing>) does not compile under MSVC; drop the tweak from
+  the cache directory name;
+* fusionopbiasbnactivocl.cpp / backward_per_activation_fused.cpp: `unsigned long`
+  vs size_t in std::min -- use size_t.
+---
+ src/binary_cache.cpp                           |  5 +++--
+ src/include/miopen/msvc_compat.hpp             | 18 ++++++++++++++++++
+ src/include/miopen/solution.hpp                |  4 ++--
+ src/include/miopen/type_name.hpp               | 14 +++++++++++++-
+ src/ocl/fusionopbiasbnactivocl.cpp             |  2 +-
+ .../backward_per_activation_fused.cpp          |  2 +-
+ 6 files changed, 38 insertions(+), 7 deletions(-)
+ create mode 100644 src/include/miopen/msvc_compat.hpp
+
+diff --git a/src/binary_cache.cpp b/src/binary_cache.cpp
+index 5e5d2d4..09f8920 100644
+--- a/src/binary_cache.cpp
++++ b/src/binary_cache.cpp
+@@ -73,10 +73,11 @@ static boost::filesystem::path ComputeUserCachePath()
+     else
+     {
+         const std::string cache_dir = MIOPEN_CACHE_DIR;
++        // [local patch] MIOPEN_VERSION_TWEAK is empty in this build, and
++        // MIOPEN_STRINGIZE() of nothing is a syntax error under MSVC.
+         const std::string version   = std::to_string(MIOPEN_VERSION_MAJOR)       //
+                                     + "." + std::to_string(MIOPEN_VERSION_MINOR) //
+-                                    + "." + std::to_string(MIOPEN_VERSION_PATCH) //
+-                                    + "." + MIOPEN_STRINGIZE(MIOPEN_VERSION_TWEAK);
++                                    + "." + std::to_string(MIOPEN_VERSION_PATCH);
+         p = miopen::ExpandUser(cache_dir) / version;
+ #if !MIOPEN_BUILD_DEV
+         /// \ref nfs-detection
+diff --git a/src/include/miopen/msvc_compat.hpp b/src/include/miopen/msvc_compat.hpp
+new file mode 100644
+index 0000000..7cca48b
+--- /dev/null
++++ b/src/include/miopen/msvc_compat.hpp
+@@ -0,0 +1,18 @@
++// [local patch] Forced-include shim for MSVC host builds of MIOpen.
++// Upstream MIOpen only builds with clang, where <sys/types.h> and libstdc++
++// leak a number of non-standard names into the global namespace. MSVC's STL
++// does not, so provide the few that MIOpen sources actually use.
++#pragma once
++
++#if defined(_MSC_VER)
++
++using uint = unsigned int;
++
++// HIP's hip_ext.h uses __attribute__((deprecated(...))), which MSVC has no
++// equivalent spelling for. Erase it; deprecation warnings are not worth a
++// source-wide patch of the SDK headers.
++#ifndef __attribute__
++#define __attribute__(x)
++#endif
++
++#endif
+diff --git a/src/include/miopen/solution.hpp b/src/include/miopen/solution.hpp
+index 5d7b42c..bb79888 100644
+--- a/src/include/miopen/solution.hpp
++++ b/src/include/miopen/solution.hpp
+@@ -53,8 +53,8 @@ struct Solution : miopenSolution
+ 
+     struct SerializationMetadata final
+     {
+-        unsigned long validation_number;
+-        unsigned long version;
++        std::uint64_t validation_number;
++        std::uint64_t version;
+ 
+         static constexpr SerializationMetadata Current() { return {0x123456789ABCDEF0, 1}; }
+ 
+diff --git a/src/include/miopen/type_name.hpp b/src/include/miopen/type_name.hpp
+index 3ae18ee..bfaf1b1 100644
+--- a/src/include/miopen/type_name.hpp
++++ b/src/include/miopen/type_name.hpp
+@@ -28,6 +28,7 @@
+ #define GUARD_TYPE_NAME_HPP
+ 
+ #include <string>
++#include <typeinfo>
+ 
+ namespace miopen {
+ 
+@@ -36,7 +37,18 @@ const std::string& get_type_name()
+ {
+     static const std::string ret =
+ #ifdef _MSC_VER
+-        typeid(MIOpen_Private_TypeName_).name().substr(7);
++        // MSVC spells typenames without the "class "/"struct " noise for
++        // builtins ("int", "unsigned int"), but keeps it for user types
++        // ("struct Foo"). Strip a known prefix only when there is one.
++        [](std::string name) {
++            for(const char* prefix : {"struct ", "class ", "enum ", "union "})
++            {
++                const std::size_t n = std::char_traits<char>::length(prefix);
++                if(name.size() > n && name.compare(0, n, prefix) == 0)
++                    return name.substr(n);
++            }
++            return name;
++        }(typeid(MIOpen_Private_TypeName_).name());
+ #else
+         [](std::string name) {
+             const char parameter_name[] = "MIOpen_Private_TypeName_ =";
+diff --git a/src/ocl/fusionopbiasbnactivocl.cpp b/src/ocl/fusionopbiasbnactivocl.cpp
+index 7f17786..ce96868 100644
+--- a/src/ocl/fusionopbiasbnactivocl.cpp
++++ b/src/ocl/fusionopbiasbnactivocl.cpp
+@@ -217,7 +217,7 @@ BatchNormBwdTrainFusionOpDescriptor::GetLocalWGSz(Handle& /*handle*/,
+     {
+         if(in_cstride <= 1024 && in_cstride > 512)
+         {
+-            xlocalsize = std::min(64 * ((in_cstride + 63) / 64), static_cast<unsigned long>(1024));
++            xlocalsize = std::min(64 * ((in_cstride + 63) / 64), static_cast<size_t>(1024));
+         }
+         else
+         {
+diff --git a/src/solver/batchnorm/backward_per_activation_fused.cpp b/src/solver/batchnorm/backward_per_activation_fused.cpp
+index 65ba363..5eaaef0 100644
+--- a/src/solver/batchnorm/backward_per_activation_fused.cpp
++++ b/src/solver/batchnorm/backward_per_activation_fused.cpp
+@@ -97,7 +97,7 @@ ConvSolution BnBwdTrgActivationFused::GetSolution(const FusionContext& context,
+         {
+             if(in_cstride <= 1024 && in_cstride > 512)
+                 xlocalsize =
+-                    std::min(64 * ((in_cstride + 63) / 64), static_cast<unsigned long>(1024));
++                    std::min(64 * ((in_cstride + 63) / 64), static_cast<size_t>(1024));
+             else
+                 xlocalsize = 1024;
+         }
+-- 
+2.56.1.windows.1
+

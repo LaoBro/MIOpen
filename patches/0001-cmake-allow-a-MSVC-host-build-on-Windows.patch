@@ -1,0 +1,175 @@
+From de644a1b2350d516878b382b3bd62943ce494cc7 Mon Sep 17 00:00:00 2001
+From: LaoBro <958261649@qq.com>
+Date: Tue, 8 Dec 2026 20:01:08 +0800
+Subject: [PATCH 1/9] cmake: allow a MSVC host build on Windows
+
+Upstream MIOpen is only ever built with clang, so several MSVC-host details are
+missing. Without these the generated projects feed clang-only offload options
+(-x hip / --hip-link / --offload-arch=) into cl.exe and link.exe, and a handful
+of headers rely on transitive includes that libstdc++ provides but MSVC does not.
+
+* strip INTERFACE_COMPILE_OPTIONS / INTERFACE_LINK_LIBRARIES from hip::device
+  before HIP_COMPILER_FLAGS is collected, and re-strip at the end of the top
+  level file because later find_package() calls (rocblas, ...) re-include
+  hip-config.cmake and re-append the clang flags;
+* force-include <string> <optional> <array> <utility> <memory> <cstdint>
+  <cstddef> <algorithm> <limits> plus msvc_compat.hpp, and map
+  __PRETTY_FUNCTION__ to __FUNCSIG__;
+* define HIP_COMPILER_FLAGS as empty for MSVC instead of embedding a flag list
+  with spaces and quotes into /D;
+* allow MIOPEN_USE_HIPRTC without COMGR: the Windows HIP SDK ships hiprtc but
+  not the amd_comgr development header, and comgr is already optional in source;
+* add MIOPEN_BUILD_TESTS (default OFF) so `test/` can be skipped;
+* guard the clang-only properties inside cmake/hip-config.cmake with `if(NOT MSVC)`.
+---
+ CMakeLists.txt         | 48 +++++++++++++++++++++++++++++++++++++++---
+ cmake/hip-config.cmake | 37 ++++++++++++++++++--------------
+ 2 files changed, 66 insertions(+), 19 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b45cb6d..96f0528 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -52,6 +52,16 @@ endif()
+ 
+ project ( MIOpen C CXX )
+ 
++# [local patch] MIOpen is only ever built with clang upstream, so some headers
++# rely on libstdc++ transitive includes and on the GCC-only __PRETTY_FUNCTION__
++# macro. Give MSVC the equivalents instead of editing dozens of headers.
++if(MSVC)
++    add_compile_options(/std:c++17)
++    add_compile_options(/FIstring /FIoptional /FIarray /FIutility /FImemory /FIcstdint /FIcstddef /FIalgorithm /FIlimits)
++    add_compile_options(/FI${CMAKE_CURRENT_SOURCE_DIR}/src/include/miopen/msvc_compat.hpp)
++    add_definitions(/D__PRETTY_FUNCTION__=__FUNCSIG__)
++endif()
++
+ enable_testing()
+ 
+ find_package(ROCM 0.7.3 REQUIRED PATHS /opt/rocm)
+@@ -204,6 +214,16 @@ endif()
+ # HIP is always required
+ find_package(hip REQUIRED PATHS /opt/rocm)
+ message(STATUS "Build with HIP ${hip_VERSION}")
++if(MSVC)
++    # Host sources are compiled by MSVC cl.exe here; cl and link.exe cannot
++    # consume clang offload options (-x hip / --hip-link / --cuda-gpu-arch=...),
++    # so strip them from hip::device before they are collected into
++    # HIP_COMPILER_FLAGS or propagated to host translation units.
++    set_target_properties(hip::device PROPERTIES
++        INTERFACE_COMPILE_OPTIONS ""
++        INTERFACE_LINK_LIBRARIES "hip::host"
++    )
++endif()
+ target_flags(HIP_COMPILER_FLAGS hip::device)
+ # Remove cuda arch flags
+ string(REGEX REPLACE --cuda-gpu-arch=[a-z0-9]+ "" HIP_COMPILER_FLAGS "${HIP_COMPILER_FLAGS}")
+@@ -255,7 +275,11 @@ option(MIOPEN_USE_HIPRTC "Use HIPRTC to build HIP kernels instead of COMGR" ${MI
+ 
+ message(STATUS "Hip compiler flags: ${HIP_COMPILER_FLAGS}")
+ 
+-add_definitions("-DHIP_COMPILER_FLAGS=${HIP_COMPILER_FLAGS}")
++if(MSVC)
++  add_definitions("/DHIP_COMPILER_FLAGS=")
++else()
++  add_definitions("-DHIP_COMPILER_FLAGS=${HIP_COMPILER_FLAGS}")
++endif()
+ 
+ 
+ # HIP
+@@ -402,7 +426,11 @@ endif()
+ 
+ if(MIOPEN_USE_HIPRTC)
+     if(NOT MIOPEN_USE_COMGR)
+-        message(FATAL_ERROR "HIPRTC can be used only together with COMGR")
++        # [local patch] The Windows HIP SDK ships hiprtc (hip/hiprtc.h,
++        # hiprtc.lib, hiprtc0507.dll) but not the amd_comgr development header,
++        # so COMGR is not buildable here. MIOpen sources only use comgr under
++        # MIOPEN_USE_COMGR guards, so allow the HIPRTC-only configuration.
++        message(WARNING "Building with HIPRTC without COMGR (local patch)")
+     else()
+         message(STATUS "Build with HIPRTC")
+     endif()
+@@ -803,9 +831,23 @@ add_subdirectory(src)
+ if(MIOPEN_BUILD_DRIVER)
+     add_subdirectory(driver)
+ endif()
+-add_subdirectory(test)
++option(MIOPEN_BUILD_TESTS "Build tests" OFF)
++if(MIOPEN_BUILD_TESTS)
++    add_subdirectory(test)
++endif()
+ add_subdirectory(speedtests)
+ add_subdirectory(utils)
+ if(MIOPEN_ENABLE_FIN)
+ add_subdirectory(fin)
+ endif()
++
++# [local patch] Re-strip clang-only offload interface flags from hip::device.
++# SDK config files pulled in by later find_package() calls (e.g. rocblas)
++# re-include hip-config and re-append -x hip / --hip-link / --offload-arch.
++# MSVC cl.exe and link.exe cannot consume them.
++if(MSVC AND TARGET hip::device)
++    set_target_properties(hip::device PROPERTIES
++        INTERFACE_COMPILE_OPTIONS ""
++        INTERFACE_LINK_LIBRARIES "hip::host"
++    )
++endif()
+diff --git a/cmake/hip-config.cmake b/cmake/hip-config.cmake
+index 279de67..6e69ed5 100644
+--- a/cmake/hip-config.cmake
++++ b/cmake/hip-config.cmake
+@@ -84,13 +84,27 @@ set(GPU_TARGETS "${AMDGPU_TARGETS}" CACHE STRING "GPU targets to compile for")
+ 
+ include( "${CMAKE_CURRENT_LIST_DIR}/hip-targets.cmake" )
+ 
+-set_property(TARGET hip::device APPEND PROPERTY 
+-  INTERFACE_COMPILE_OPTIONS -x hip --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib
+-)
+-
+-set_property(TARGET hip::device APPEND PROPERTY 
+-  INTERFACE_LINK_LIBRARIES --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib --hip-link
+-)
++# Host sources are compiled by MSVC cl.exe in the MSVC build; clang-only
++# offload flags (-x hip / --hip-device-lib-path / --cuda-gpu-arch) must not
++# leak into cl command lines, and --hip-link must not reach link.exe.
++if(NOT MSVC)
++  set_property(TARGET hip::device APPEND PROPERTY 
++    INTERFACE_COMPILE_OPTIONS -x hip --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib
++  )
++
++  set_property(TARGET hip::device APPEND PROPERTY 
++    INTERFACE_LINK_LIBRARIES --hip-device-lib-path=${AMD_DEVICE_LIBS_PREFIX}/lib --hip-link
++  )
++
++  foreach(GPU_TARGET ${GPU_TARGETS})
++      set_property(TARGET hip::device APPEND PROPERTY 
++        INTERFACE_COMPILE_OPTIONS "--cuda-gpu-arch=${GPU_TARGET}"
++      )
++      set_property(TARGET hip::device APPEND PROPERTY 
++        INTERFACE_LINK_LIBRARIES "--cuda-gpu-arch=${GPU_TARGET}"
++      )
++  endforeach()
++endif()
+ 
+ set_property(TARGET hip::device APPEND PROPERTY 
+   INTERFACE_INCLUDE_DIRECTORIES "${HIP_CLANG_INCLUDE_PATH}"
+@@ -100,15 +114,6 @@ set_property(TARGET hip::device APPEND PROPERTY
+   INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${HIP_CLANG_INCLUDE_PATH}"
+ )
+ 
+-foreach(GPU_TARGET ${GPU_TARGETS})
+-    set_property(TARGET hip::device APPEND PROPERTY 
+-      INTERFACE_COMPILE_OPTIONS "--cuda-gpu-arch=${GPU_TARGET}"
+-    )
+-    set_property(TARGET hip::device APPEND PROPERTY 
+-      INTERFACE_LINK_LIBRARIES "--cuda-gpu-arch=${GPU_TARGET}"
+-    )
+-endforeach()
+-
+ set( hip_LIBRARIES hip::host hip::device)
+ set( hip_LIBRARY ${hip_LIBRARIES})
+ 
+-- 
+2.56.1.windows.1
+

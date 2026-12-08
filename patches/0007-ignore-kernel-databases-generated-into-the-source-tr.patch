@@ -1,0 +1,29 @@
+From dafd63d1db081e2cd83497d62143fb9b22f19756 Mon Sep 17 00:00:00 2001
+From: LaoBro <958261649@qq.com>
+Date: Tue, 8 Dec 2026 20:01:33 +0800
+Subject: [PATCH 7/9] ignore kernel databases generated into the source tree
+
+---
+ .gitignore | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+ create mode 100644 .gitignore
+
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..101f357
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,9 @@
++# build trees
++build/
++build-*/
++
++# kernel databases and find-db results are generated into the source tree by the
++# db update step (see src/kernels/CMakeLists.txt); they are shipped through the
++# install tree, not through git
++src/kernels/*.db
++src/kernels/*.fdb.txt
+\ No newline at end of file
+-- 
+2.56.1.windows.1
+
