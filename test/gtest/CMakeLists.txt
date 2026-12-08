@@ -1,6 +1,9 @@
 include(googletest) #include googletest.cmake
 enable_testing()
-include(GoogleTest)
+# Windows resolves module names case-insensitively, so plain `include(GoogleTest)`
+# picks up cmake/googletest.cmake above instead of CMake's built-in module and
+# gtest_discover_tests ends up undefined. Name the built-in one by absolute path.
+include("${CMAKE_ROOT}/Modules/GoogleTest.cmake")
 
 #add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -C ${CMAKE_CFG_INTDIR})
 #add_custom_target(tests)

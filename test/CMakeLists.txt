@@ -301,7 +301,7 @@ function(add_test_command NAME EXE)
     )
         add_test(NAME ${NAME} COMMAND echo skipped)
         set_tests_properties(${NAME} PROPERTIES DISABLED On)
-    elseif(WIN32)
+    elseif(WIN32 AND CMAKE_CROSSCOMPILING)
         set(WINPATH)
         foreach(PATH ${CMAKE_FIND_ROOT_PATH})
             list(APPEND WINPATH ${PATH}/bin)
@@ -310,6 +310,11 @@ function(add_test_command NAME EXE)
             CONTENT "set PATH=${WINPATH};%PATH%
                     %1 ${ARGN}")
         add_test(NAME ${NAME} COMMAND ${WINE_CMD} cmd /c "${CMAKE_CURRENT_BINARY_DIR}/test_${NAME}.cmd" $<TARGET_FILE:${EXE}>)
+    elseif(WIN32)
+        # The .cmd wrapper above exists for wine. On native Windows cmd.exe gets
+        # a path with forward slashes and answers "The syntax of the command is
+        # incorrect", so run the executable directly.
+        add_test(NAME ${NAME} COMMAND ${EXE} ${ARGN})
     else()
         if(MIOPEN_TEST_GDB)
             file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/test_${NAME}.cmake"
@@ -339,6 +344,11 @@ function(add_test_executable TEST_NAME)
     # Cmake does not add flags correctly for gcc
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
         set_target_properties(${TEST_NAME} PROPERTIES COMPILE_FLAGS -pthread LINK_FLAGS -pthread)
+    endif()
+    # The conv tests expand enough template instantiations to exceed the default
+    # number of sections in one object file.
+    if(MSVC)
+        target_compile_options(${TEST_NAME} PRIVATE /bigobj /FIiso646.h)
     endif()
 
     set(TEST_COMMAND ${TEST_NAME} ${MIOPEN_TEST_FLOAT_ARG})

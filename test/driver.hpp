@@ -1325,12 +1325,27 @@ void test_drive_impl(std::string program_name, std::vector<std::string> as)
                   << std::endl;
     }
     called = true;
+    try
+    {
 #if(MIOPEN_TEST_DRIVER_MODE == 2)
-    std::cout << "MIOPEN_TEST_DRIVER_MODE 2." << std::endl;
-    test_drive_impl_2<Driver>(program_name, as);
+        std::cout << "MIOPEN_TEST_DRIVER_MODE 2." << std::endl;
+        test_drive_impl_2<Driver>(program_name, as);
 #else
-    test_drive_impl_1<Driver>(program_name, as);
+        test_drive_impl_1<Driver>(program_name, as);
 #endif
+    }
+    catch(const std::exception& e)
+    {
+        // MSVC's default terminate handler prints nothing, so a failing test
+        // binary would otherwise just exit with 0xE06D7363 and no message.
+        std::cerr << "FATAL: unhandled exception: " << e.what() << std::endl;
+        std::exit(EXIT_FAILURE);
+    }
+    catch(...)
+    {
+        std::cerr << "FATAL: unhandled non-standard exception" << std::endl;
+        std::exit(EXIT_FAILURE);
+    }
 }
 
 template <class Driver>
