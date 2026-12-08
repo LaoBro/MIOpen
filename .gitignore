@@ -1,0 +1,9 @@
+# build trees
+build/
+build-*/
+
+# kernel databases and find-db results are generated into the source tree by the
+# db update step (see src/kernels/CMakeLists.txt); they are shipped through the
+# install tree, not through git
+src/kernels/*.db
+src/kernels/*.fdb.txt
