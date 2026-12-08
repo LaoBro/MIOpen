@@ -797,7 +797,7 @@ if(rocMLIR_FOUND)
     target_link_libraries(MIOpen PRIVATE rocMLIR::rockCompiler)
 endif()
 
-target_link_libraries(MIOpen PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(MIOpen PUBLIC nlohmann_json::nlohmann_json)
 
 if(WIN32 AND NOT MSVC)
     if(BUILD_DEV)
