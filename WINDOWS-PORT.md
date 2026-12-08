@@ -95,6 +95,7 @@ deliberate omissions.
 ```powershell
 .\windows\prepare-deps.ps1              # authored inputs + dependency check
 .\windows\build.ps1 -Fresh -Jobs 8      # configure + build + install
+python .\windows\smoke.py --prefix .\build-out\install   # see windows\SMOKE.md
 ```
 
 A clean run from a clone of this branch produced `D:\TheRock-probe\miopen-install-3`:
@@ -224,8 +225,8 @@ minutes, 4848 checks — and leave the network-shape sweeps for an overnight run
    on gfx906, the tenth is disabled upstream. What is not covered is the
    `--all` sweep and the tests that need `MIOpenDriver.exe`.
 5. **Redistribution** — `amdhip64.dll` cannot be bundled; the db directory must be
-   trimmed to gfx906 (`gfx906_60.db`, 22.5 MB, plus the two `fdb.txt`) instead of
-   682 MB.
+   trimmed to gfx906 (58 MB for `gfx906_60.{db,HIP.fdb.txt,OpenCL.fdb.txt}`,
+   measured: a trimmed db still passes the smoke test) instead of 682 MB.
 6. **COMGR headers are hand-written** — interface 2.5 against the 5.7
    `amd_comgr.lib`; ABI match is unverified.
 
