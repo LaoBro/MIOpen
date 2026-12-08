@@ -158,7 +158,7 @@ MIOpen $miopenVersion  (ROCm 5.7.1 source tag)
 
 port branch    $branch
 port commit    $commit$dirty
-base tarball   06857f8  (MIOpen 2.20.0 release tarball)
+base tarball   5f7f367  (upstream MIOpen 2.20.0 rocm-5.7.1 tarball, verbatim)
 build date     $(Get-Date -Format 'yyyy-MM-dd')
 target         gfx906 / Radeon Pro VII, 60 CU, Windows 10 19045
 toolchain      MSVC 14.44, HIP SDK 5.7
