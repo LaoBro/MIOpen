@@ -741,6 +741,18 @@ if( MIOPEN_BACKEND STREQUAL "OpenCL")
 elseif(MIOPEN_BACKEND STREQUAL "HIPOC" OR MIOPEN_BACKEND STREQUAL "HIP")
     target_link_libraries( MIOpen PRIVATE hip::device )
     target_link_libraries( MIOpen INTERFACE hip::host )
+    if(MIOPEN_USE_HIPRTC)
+        # [local patch] comgr.cpp compiles HIP sources through hiprtc as well;
+        # upstream relies on the hiprtc package being pulled in elsewhere.
+        # Link the SDK's import library directly (no hiprtc config package in
+        # the Windows SDK layout reachable from here).
+        set(HIPRTC_LIB "${hip_INCLUDE_DIR}/../lib/hiprtc.lib")
+        if(NOT EXISTS "${HIPRTC_LIB}")
+            message(FATAL_ERROR "hiprtc.lib not found at ${HIPRTC_LIB}")
+        endif()
+        message(STATUS "Linking hiprtc: ${HIPRTC_LIB}")
+        target_link_libraries( MIOpen PRIVATE "${HIPRTC_LIB}" )
+    endif()
     if(ENABLE_HIP_WORKAROUNDS)
         # Workaround hip not setting its usage requirements correctly
         target_compile_definitions( MIOpen PRIVATE -D__HIP_PLATFORM_HCC__=1 )
