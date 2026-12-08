@@ -45,7 +45,9 @@
 #include <mutex>
 #include <sstream>
 
+#if !defined(_WIN32)
 #include <unistd.h>
+#endif
 
 /// 0 or undef or wrong - auto-detect
 /// 1 - <blank> / "-Xclang -target-feature -Xclang +code-object-v3"
@@ -60,7 +62,7 @@ MIOPEN_DECLARE_ENV_VAR(MIOPEN_DEVICE_ARCH)
 MIOPEN_DECLARE_ENV_VAR(MIOPEN_DEBUG_OPENCL_WAVE64_NOWGP)
 MIOPEN_DECLARE_ENV_VAR(MIOPEN_DEBUG_USE_HIPRTC)
 
-#define MIOPEN_WORKAROUND_ISSUE_1359 1
+#define MIOPEN_WORKAROUND_ISSUE_1359 0 // [local patch] no temp file: the driver keeps it mapped on Windows and boost::filesystem::remove_all then throws in TmpDir ctor/dtor
 
 #if MIOPEN_USE_COMGR
 #define MIOPEN_WORKAROUND_ROCM_COMPILER_SUPPORT_ISSUE_27 1
