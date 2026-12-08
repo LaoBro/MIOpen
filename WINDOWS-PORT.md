@@ -27,9 +27,9 @@ authored build inputs, and what the build deliberately skips.
 | branch | `windows/msvc-gfx906-rocm5.7.1` |
 | base | the `rocm-5.7.1` tag — deliberately **not** upstream `develop`/latest |
 | upstream | `rocm-5.7.1` tag, MIOpen 2.20.0 |
-| baseline commit | `06857f8` — verbatim tarball content, 6001 files |
-| port commits | 9 (`06857f8..8901423`), mirrored in `patches\` when exported |
-| scaffolding commits | on top of `8901423`: `windows\` scripts + `SMOKE.md` + this file + `.gitignore` |
+| baseline commit | `5f7f367` — verbatim tarball content, 6001 files |
+| port commits | 9 (`5f7f367..24eef43`), mirrored in `patches\` when exported |
+| scaffolding commits | on top of `24eef43`: `windows\` scripts + `SMOKE.md` + this file + `.gitignore` |
 | touched | 11 modified files + 1 new header + 1 new `.gitignore` |
 | toolchain validated | clang 17 (ROCm 5.7) for device code, MSVC 19.44 host, CMake/Ninja |
 | runtime validated | Windows 10 19045, driver 31.0.21924.61, torch 2.15.0 |
@@ -54,7 +54,7 @@ The nine port commits are the only ones that touch upstream sources, so they can
 be exported on their own and replayed onto a stock MIOpen tree:
 
 ```powershell
-git format-patch -o patches 06857f8..8901423
+git format-patch -o patches 5f7f367..24eef43
 git clone https://github.com/ROCm/MIOpen.git stock
 cd stock && git checkout rocm-5.7.1
 git am --keep-cr ..\patches\*.patch
@@ -67,8 +67,8 @@ upstream's, the warnings are cosmetic.
 
 ## Verification performed
 
-* Baseline `06857f8` == the 5.7.1 tarball, byte for byte (6001 files).
-* Fresh clone → `git reset --hard 06857f8` → `git am` all 9 patches → exit 0, and
+* Baseline `5f7f367` == the 5.7.1 tarball, byte for byte (6001 files).
+* Fresh clone → `git reset --hard 5f7f367` → `git am` all 9 patches → exit 0, and
   the resulting tree hash is **identical** to the port tip
   (`f28f0853165efdc2d0749d770530d546ba920d51`). So the series is lossless: no
   change exists only in the working tree.
@@ -76,6 +76,11 @@ upstream's, the warnings are cosmetic.
   exercised by `verify-miopen.py` (15 conv variants), `resnet18_bench.py`,
   `mobilenet_bench.py` and the upstream CTest subset — see §13 and §14.9 of
   `C:\TheRock\gfx906-windows.md`.
+* History was rewritten once, before publishing, to attribute the commits to the
+  maintainer account. Trees are untouched: the port tree is still
+  `f28f0853165efdc2d0749d770530d546ba920d51`, and the patches under `patches\`
+  were re-exported from the rewritten commits and replayed again to that hash.
+  Only commit hashes (and the `From:` lines in the patches) changed.
 
 ## State of the binary vs. this source
 
@@ -251,12 +256,12 @@ without git-lfs installed.
 
 ## Maintaining it against a newer tag
 
-The branch is twelve commits on top of the tarball baseline: nine touch upstream
-sources, three add `windows\` and this file. Because the scaffolding sits above the
+The branch is thirteen commits on top of the tarball baseline: nine touch upstream
+sources, four add `windows\` and this file. Because the scaffolding sits above the
 port, a rebase only has to replay the nine:
 
 1. Fetch the new tag, branch from it, and replay only the nine port commits:
-   `git format-patch -o ..\patches 06857f8..8901423` then `git am --3way`.
+   `git format-patch -o ..\patches 5f7f367..24eef43` then `git am --3way`.
 2. Expect the same four hot spots to fight back: `hip::device` flag stripping in
    `CMakeLists.txt` (upstream keeps adding clang-only options), `typeid().name()`
    in `type_name.hpp`, `unsigned long` fields in `solution.hpp`, and
