@@ -1,6 +1,6 @@
 # Building the MIOpen fork on Windows
 
-Three scripts reproduce the build that `..\patches\` was cut from, plus the
+Three scripts reproduce the build the nine port commits describe, plus the
 redistributable payload:
 
 | script | what it does |

@@ -28,7 +28,7 @@ authored build inputs, and what the build deliberately skips.
 | base | the `rocm-5.7.1` tag — deliberately **not** upstream `develop`/latest |
 | upstream | `rocm-5.7.1` tag, MIOpen 2.20.0 |
 | baseline commit | `5f7f367` — verbatim tarball content, 6001 files |
-| port commits | 9 (`5f7f367..24eef43`), also committed verbatim under `patches\` |
+| port commits | 9 (`5f7f367..24eef43`) — the commits are the series, nothing is shipped as a separate patch file |
 | line endings | clone with `--no-checkout` and set `core.autocrlf false` before the first checkout, otherwise the patch files themselves come out CRLF and stop applying |
 | scaffolding commits | on top of `24eef43`: `windows\` scripts + `SMOKE.md` + this file + `.gitignore` |
 | touched | 11 modified files + 1 new header + 1 new `.gitignore` |
@@ -49,13 +49,15 @@ authored build inputs, and what the build deliberately skips.
 | 0008 | `src: export the find2.0 API and make nlohmann_json visible to consumers` | 18 find2.0/problem/solution declarations in `miopen.h` lack `MIOPEN_EXPORT` (Linux exports them by default visibility, MSVC does not, so `miopenFindSolutions` is a link error for every consumer). `src/CMakeLists.txt` links nlohmann_json `PRIVATE` although `miopen/convolution.hpp` is a public header that includes `<nlohmann/json_fwd.hpp>` — invisible on Linux where nlohmann lives in `/usr/include`, fatal with a prefix install. |
 | 0009 | `tests: build and run the upstream suite with MSVC` | `include(GoogleTest)` resolves case-insensitively to `cmake/googletest.cmake`, so `gtest_discover_tests` is undefined; 109 test files use the `and`/`or`/`not` alternative tokens that MSVC only defines via `iso646.h`; the conv tests need `/bigobj`; ctest's wine `.cmd` wrapper breaks native runs. Plus a `size_t`/`unsigned long` narrowing, and `test_drive` now prints `what()` because MSVC's terminate handler prints nothing. |
 
-## Exporting the series as patches
+## Applying the series to your own tree
 
 The nine port commits are the only ones that touch upstream sources, so they can
-be exported on their own and replayed onto a stock MIOpen tree:
+be exported on their own and replayed onto a stock MIOpen tree. They are not
+checked in — the branch is the series, and a copy of the diffs in the repository
+would silently go stale on the next rebase. Export them when you need them:
 
 ```powershell
-git format-patch -o patches 5f7f367..24eef43
+git format-patch -o ..\patches 5f7f367..24eef43     # produces 0001..0009
 git clone https://github.com/ROCm/MIOpen.git stock
 cd stock && git checkout rocm-5.7.1
 git am --keep-cr ..\patches\*.patch
@@ -65,6 +67,19 @@ git am --keep-cr ..\patches\*.patch
 warnings for four `set_property(TARGET hip::device APPEND PROPERTY ` lines in
 `cmake/hip-config.cmake` that were merely re-indented — the trailing space is
 upstream's, the warnings are cosmetic.
+
+One trap, measured: Git for Windows sets `core.autocrlf=true` in
+`C:\Program Files\Git\etc\gitconfig`, so a plain clone rewrites line endings on
+checkout — including any `.patch` file it produces — and `git am` then fails with
+`patch does not apply`. `git clone -c core.autocrlf=false` does not help; that
+setting lands after the first checkout. Instead:
+
+```powershell
+git clone --no-checkout https://github.com/LaoBro/MIOpen.git miopen
+cd miopen
+git config core.autocrlf false
+git checkout
+```
 
 ## Verification performed
 
@@ -79,9 +94,9 @@ upstream's, the warnings are cosmetic.
   `C:\TheRock\gfx906-windows.md`.
 * History was rewritten once, before publishing, to attribute the commits to the
   maintainer account. Trees are untouched: the port tree is still
-  `f28f0853165efdc2d0749d770530d546ba920d51`, and the patches under `patches\`
-  were re-exported from the rewritten commits and replayed again to that hash.
-  Only commit hashes (and the `From:` lines in the patches) changed.
+  `f28f0853165efdc2d0749d770530d546ba920d51`, and the series was re-exported from
+  the rewritten commits and replayed again to that hash. Only commit hashes (and
+  the `From:` lines in the exported patches) changed.
 
 ## State of the binary vs. this source
 
@@ -257,9 +272,10 @@ without git-lfs installed.
 
 ## Maintaining it against a newer tag
 
-The branch is thirteen commits on top of the tarball baseline: nine touch upstream
-sources, four add `windows\` and this file. Because the scaffolding sits above the
-port, a rebase only has to replay the nine:
+The branch is a fixed baseline plus nine commits that touch upstream sources plus
+a handful of scaffolding commits (`windows\`, this file, the root README pointer);
+`git log --oneline` is the count, this file will not keep it. Because the
+scaffolding sits above the port, a rebase only has to replay the nine:
 
 1. Fetch the new tag, branch from it, and replay only the nine port commits:
    `git format-patch -o ..\patches 5f7f367..24eef43` then `git am --3way`.

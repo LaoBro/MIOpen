@@ -6,9 +6,8 @@
 > redistributable payload with a smoke-test harness.
 >
 > Read [WINDOWS-PORT.md](WINDOWS-PORT.md) for what changed and how it was
-> verified, [windows/README.md](windows/README.md) to build it,
-> [windows/SMOKE.md](windows/SMOKE.md) for the payload, and
-> [patches/](patches/) if you only want the patch series. Everything below this
+> verified, [windows/README.md](windows/README.md) to build it, and
+> [windows/SMOKE.md](windows/SMOKE.md) for the payload. Everything below this
 > box is upstream AMD's own MIOpen README.
 # MIOpen
 
