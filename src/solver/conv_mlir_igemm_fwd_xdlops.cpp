@@ -28,6 +28,7 @@
 #include <miopen/config.h>
 #include <miopen/env.hpp>
 #include <miopen/generic_search.hpp>
+#include <cstdio>
 #include <miopen/mlir_build.hpp>
 #include <miopen/solver.hpp>
 #include <miopen/solver/implicitgemm_util.hpp>
@@ -61,11 +62,23 @@ bool ConvMlirIgemmFwdXdlops::IsApplicable(const ConvolutionContext& ctx,
     if(problem.conv_problem.GetConv().attribute.deterministic)
         return false;
     if(!IsXdlopsSupport(ctx))
+    {
+        #ifdef MIOPEN_MLIR_DEBUG_TRACE
+        std::fprintf(stderr, "[MLIRXDL] gate: IsXdlopsSupport=FALSE (dev=%s)\n",
+                     ctx.GetStream().GetDeviceName().c_str());
+        #endif
         return false;
+    }
     if(!problem.direction.IsForward())
         return false;
     if(!IsComposableKernelSupportedHardware(ctx))
+    {
+        #ifdef MIOPEN_MLIR_DEBUG_TRACE
+        std::fprintf(stderr, "[MLIRXDL] gate: CK-hardware=FALSE (dev=%s)\n",
+                     ctx.GetStream().GetDeviceName().c_str());
+        #endif
         return false;
+    }
     return MiirIsConfigApplicable(mlir::ConstructBuildOptions(ctx, problem, true));
 #else
     std::ignore = ctx;

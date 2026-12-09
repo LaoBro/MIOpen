@@ -1,3 +1,4 @@
+#include <cstdio>
 /*******************************************************************************
  *
  * MIT License
@@ -75,8 +76,16 @@ void MiirGenLaunchParams(const std::string& params, size_t& local_size, size_t& 
 
 bool MiirIsConfigApplicable(const std::string& params)
 {
+    // Tracing for MLIR bring-up: compile with -DMIOPEN_MLIR_DEBUG_TRACE to see the
+    // build options handed to rocMLIR and the status it returns.
     AutoMiirHandle handle(params);
-    return MIIR_SUCCESS == miirLowerTuningParams(handle());
+    const auto st = miirLowerTuningParams(handle());
+#ifdef MIOPEN_MLIR_DEBUG_TRACE
+    std::fprintf(stderr, "[MIOPEN-MLIR] params: %s\n", params.c_str());
+    std::fprintf(stderr, "[MIOPEN-MLIR] miirLowerTuningParams status=%d (0=SUCCESS)\n",
+                 static_cast<int>(st));
+#endif
+    return MIIR_SUCCESS == st;
 }
 
 void MiirGenBin(const std::string& params, std::vector<char>& buffer)
